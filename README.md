@@ -42,7 +42,7 @@ jobs:
   prbot:
     runs-on: ubuntu-latest
     steps:
-      - uses: ayanag5076-commits/prbot@v1.0.0
+      - uses: ayanag5076-commits/prbot@v1.0.1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
 ```
