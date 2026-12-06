@@ -51,6 +51,12 @@ def render_report(state: ReviewState) -> str:
                 tests = "⛔ rejected: touched " + ", ".join(f"`{p}`" for p in h["protected"])
             elif h.get("missing_ids"):
                 tests = f"❌ exit {h['exit_code']} but {h['missing_ids']} baseline test(s) missing"
+            elif h.get("uncovered"):
+                tests = f"❌ tests pass but {h['uncovered']} changed line(s) never ran"
+            elif h.get("coverage_error"):
+                tests = "❌ tests pass but changed-line coverage could not be measured"
+            elif h["passed"] and h.get("coverage_checked"):
+                tests = f"✅ pass · {h['coverage_checked']} changed line(s) covered"
             lines.append(f"| {h['attempt']} | {h.get('scope', 'all findings')} | {'yes' if h['has_patch'] else 'no'} | {tests} | {h['runner']} |")
         lines.append("")
         if state.patch_scope and state.status == "patched":
@@ -61,6 +67,12 @@ def render_report(state: ReviewState) -> str:
     if state.patch:
         verdict = "verified ✅" if state.status == "patched" else "NOT verified ❌"
         lines += [f"## Proposed patch ({verdict})", "", state.patch.explanation, "", "```diff", state.patch.diff.rstrip(), "```", ""]
+    tr = state.test_result
+    if tr is not None and tr.uncovered_lines:
+        from prbot.coverage_gate import describe
+        lines += ["## Changed lines the tests never ran", "",
+                  "The suite passed, but these lines from the patch never executed, so the green run does not cover "
+                  f"them: {describe(tr.uncovered_lines)}. The patch was not pushed; review it by hand or add tests.", ""]
     if state.test_result:
         lines += ["## Last test run", "", f"exit code {state.test_result.exit_code} · {state.test_result.duration_s}s · {state.test_result.runner}",
                   "", "```", state.test_result.log.strip()[-2500:], "```", ""]

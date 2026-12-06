@@ -118,6 +118,8 @@ def build_graph(agents: Agents):
             "passed": result.passed, "exit_code": result.exit_code, "runner": result.runner,
             "scope": ", ".join(state.patch_scope) if state.patch_scope else "all findings",
             "missing_ids": len(result.missing_ids), "protected": result.protected_paths,
+            "uncovered": sum(len(v) for v in result.uncovered_lines.values()),
+            "coverage_error": bool(result.coverage_error), "coverage_checked": result.coverage_checked,
         }]
         update: dict = {"test_result": result, "attempt_history": history, "test_runs": state.test_runs + [result]}
         if not result.passed:

@@ -72,6 +72,9 @@ class TestResult(BaseModel):
     passed_ids: list[str] = Field(default_factory=list)  # pytest node IDs that passed (from the -rA summary)
     missing_ids: list[str] = Field(default_factory=list)  # baseline-passing IDs that did not pass after the patch
     protected_paths: list[str] = Field(default_factory=list)  # test/config files the patch tried to change
+    coverage_checked: int = 0  # executable changed lines the coverage gate measured
+    uncovered_lines: dict[str, list[int]] = Field(default_factory=dict)  # changed lines the tests never ran
+    coverage_error: str = ""  # why the gate could not measure, when it couldn't
 
 
 # ---------------------------------------------------------------- graph state

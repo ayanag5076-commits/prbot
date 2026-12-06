@@ -24,6 +24,7 @@ class Settings(BaseModel):
     test_timeout: int = Field(default=120, ge=5)
     github_auth: Literal["token", "oauth", "app"] = "token"
     patcher_max_steps: int = Field(default=10, ge=2)
+    coverage_gate: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -35,4 +36,5 @@ class Settings(BaseModel):
             test_image=env.get("PRBOT_TEST_IMAGE", "prbot-tester:py3.12"),
             test_timeout=int(env.get("PRBOT_TEST_TIMEOUT", 120)),
             github_auth=env.get("PRBOT_GITHUB_AUTH", "token"),  # type: ignore[arg-type]
+            coverage_gate=env.get("PRBOT_COVERAGE_GATE", "true").strip().lower() not in {"0", "false", "no", "off"},
         )

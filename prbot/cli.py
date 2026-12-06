@@ -23,6 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--skip-baseline", action="store_true", help="skip the pre-patch baseline test run")
     r.add_argument("--offline", action="store_true", help="no LLM: heuristic reviewer + scripted patcher (demo repo)")
     r.add_argument("--no-docker", action="store_true", help="run tests on the host instead of Docker (unsafe)")
+    r.add_argument("--no-coverage-gate", action="store_true",
+                   help="don't require every changed line to run under the tests (weaker verification)")
     r.add_argument("--model", help="OpenAI model (default from OPENAI_MODEL or gpt-4.1-mini)")
     r.add_argument("--max-attempts", type=int, help="patch/test iterations before giving up (default 3)")
     r.add_argument("--min-severity", choices=["low", "medium", "high", "critical"])
@@ -57,7 +59,8 @@ def _agents(args, settings: Settings, ws_root: str, publisher):
     from prbot.graph import Agents
 
     runner = LocalRunner() if args.no_docker else DockerRunner(settings.test_image)
-    tester = Tester(runner, timeout=settings.test_timeout)
+    gate = settings.coverage_gate and not getattr(args, "no_coverage_gate", False)
+    tester = Tester(runner, timeout=settings.test_timeout, coverage_gate=gate)
     if args.offline:
         from prbot.offline import HeuristicReviewer, ScriptedChatModel, demo_scripts
         from prbot.workspace import Workspace
