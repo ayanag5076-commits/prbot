@@ -5,4 +5,5 @@ pydantic>=2.6
 PyGithub>=2.3
 python-dotenv>=1.0
 requests>=2.31
+coverage>=7.4
 pytest>=8

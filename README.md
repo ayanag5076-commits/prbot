@@ -122,6 +122,7 @@ The diagram at the top is the exact `StateGraph` in `prbot/graph.py`.
 | **Agent B: Patcher** | Hand-rolled **ReAct loop** over native tool calling. `write_patch` validates the diff (applies, compiles, isn't a repeat of a failed patch, leaves the test contract alone) and returns errors as observations | `prbot/agents/patcher.py`, `prbot/tools.py` |
 | **Anti-correction-loop** | `attempted_patches` history: every failed diff + log goes into the patcher's system prompt with "pivot to a structurally different solution"; exact repeats are rejected in-loop | `build_system` in `patcher.py`, `normalize_diff` in `tools.py` |
 | **Verification contract** | Tests, `conftest.py` and pytest/collection settings (`pytest.ini`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `.pth`) are read-only to the patcher: `write_patch` rejects them and the tester refuses to run such a patch. The baseline records every passing test ID; a patched run passes only if exit 0 **and** none of those IDs went missing | `prbot/guard.py` |
+| **Coverage gate** | The patched run is measured with coverage.py inside the sandbox. Every executable line the patch adds or changes must actually run under the tests; any line that didn't makes the patch unverified, feeds the line numbers back to the patcher, and keeps it from being pushed | `prbot/coverage_gate.py` |
 | **Agent C: Tester** | Copies the repo, applies the patch, runs pytest in Docker: `--network none --read-only --cap-drop ALL`, CPU/mem/pids limits, hard timeout + `docker kill` | `prbot/agents/tester.py` |
 | **Patch engine** | Forgiving unified-diff applier: ignores wrong hunk counts, finds hunks by context, blocks path traversal | `prbot/patching.py` |
 | **GitHub** | Fetch PR + tarball checkout of head and base; inline comments only on lines GitHub accepts; fix PR `prbot/fix-pr-N` **only if tests passed** | `prbot/github/client.py` |
@@ -139,6 +140,9 @@ The diagram at the top is the exact `StateGraph` in `prbot/graph.py`.
 - **The fix can't move the goalposts.** A green run is only evidence if it checks the same contract, so automatic
   patches may not touch tests, conftest.py or collection settings, and "passed" also means every baseline test ID
   still passed (a patch that skips or deselects tests fails even with exit 0).
+- **Green only counts where the tests looked.** If the suite never executes the lines a patch touches, passing tests
+  prove nothing about that fix. The coverage gate requires every changed executable line to have run; otherwise the
+  patch is saved as `unverified.patch` for human review instead of being pushed.
 - **Untrusted test code is sandboxed:** no network, read-only root FS, dropped capabilities, resource limits, timeout.
 - **Writes are opt-in:** `--post-review` / `--open-fix-pr` plus a confirmation prompt; `--dry-run` can never write;
   unverified patches are never pushed (saved as `unverified.patch`).
@@ -169,6 +173,7 @@ Exit codes: `0` clean/patched, `1` patch failed verification, `2` usage error, `
 | `PRBOT_MIN_SEVERITY` | `medium` | findings below this are reported, not patched |
 | `PRBOT_TEST_IMAGE` | `prbot-tester:py3.12` | tester image (bake test deps in; network is off) |
 | `PRBOT_TEST_TIMEOUT` | `120` | seconds before the container is killed |
+| `PRBOT_COVERAGE_GATE` | `true` | require every changed line to run under the tests (`--no-coverage-gate` / Action input `coverage-gate: "false"` to turn off) |
 | `PRBOT_PRICE_INPUT` / `_CACHED` / `_OUTPUT` | | USD per 1M tokens for models not in the built-in price table |
 
 ## Tests
@@ -178,7 +183,7 @@ pytest     # offline suite (the live Docker egress test runs in CI)
 ```
 
 Covers every conditional edge, the baseline abort and its PR comment, the attempt cap, failed-patch history and
-repeat rejection, the protected test contract and baseline test-ID check, in-attempt recovery from bad diffs, GitHub App least-privilege token requests, comment placement,
+repeat rejection, the protected test contract and baseline test-ID check, the changed-line coverage gate, in-attempt recovery from bad diffs, GitHub App least-privilege token requests, comment placement,
 metrics math, and the secret-leak guard.
 
 ## Design notes
@@ -191,6 +196,9 @@ metrics math, and the secret-leak guard.
   The full history plus a pivot instruction and exact-repeat rejection break the loop.
 - **Why protect the tests too:** a repair loop optimizes for green, and the cheapest green is editing the assertion,
   a fixture or `addopts`. Exit code 0 also hides a smaller suite, so the tester compares test IDs, not just the exit code.
+- **Why gate on changed-line coverage:** locking the tests closes half the gap. The other half is a fix the suite
+  never reaches: everything stays green because nothing ran it. Measuring only the patched lines keeps the check
+  cheap and the feedback exact (file and line numbers go back to the patcher).
 - **Why a baseline gate:** if the suite is already red, no patch can turn it green; the agent would burn every attempt
   and tokens on code it didn't break.
 

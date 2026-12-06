@@ -18,6 +18,7 @@ dependencies = [
   "PyGithub>=2.3",
   "python-dotenv>=1.0",
   "requests>=2.31",
+  "coverage>=7.4",
 ]
 
 [project.optional-dependencies]

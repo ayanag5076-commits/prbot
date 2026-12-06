@@ -33,6 +33,10 @@ inputs:
     description: "Patch/test self-correction iterations."
     required: false
     default: "3"
+  coverage-gate:
+    description: "Require every executable line the patch changes to run under the tests before it counts as verified."
+    required: false
+    default: "true"
 
 outputs:
   status:
@@ -65,6 +69,7 @@ runs:
         flags="--yes --min-severity ${{ inputs.min-severity }} --max-attempts ${{ inputs.max-attempts }}"
         if [ "${{ inputs.post-review }}" = "true" ]; then flags="$flags --post-review"; fi
         if [ "${{ inputs.open-fix-pr }}" = "true" ]; then flags="$flags --open-fix-pr"; fi
+        if [ "${{ inputs.coverage-gate }}" != "true" ]; then flags="$flags --no-coverage-gate"; fi
         set +e
         python -m prbot review --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" $flags | tee prbot-out.log
         code=${PIPESTATUS[0]}
